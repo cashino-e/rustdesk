@@ -1,4 +1,6 @@
 // HCKR Remote: line / focus / full layouts for multi-display sessions.
+import 'package:get/get.dart';
+
 import '../common.dart';
 import '../consts.dart';
 import '../models/model.dart';
