@@ -24,7 +24,6 @@ import 'wheel_page_scroll.dart';
 import 'relative_mouse_model.dart';
 import 'wheel_notch_accumulator.dart';
 import '../common.dart';
-import '../common/hckr_layout.dart';
 import '../consts.dart';
 
 /// Mouse button enum.
@@ -1819,26 +1818,8 @@ class InputModel {
     return dt >= 0 && dt < kTouchAfterMouseWindowMs;
   }
 
-  // HCKR: back mouse button = line view, forward = focus view.
-  bool _hckrSwallowUp = false;
-
-  bool _hckrHandleDisplayButtons(PointerDownEvent e) {
-    if (!isDesktop || e.kind != ui.PointerDeviceKind.mouse) return false;
-    final isBack = e.buttons == kBackMouseButton;
-    final isForward = e.buttons == kForwardMouseButton;
-    if (!isBack && !isForward) return false;
-    final ffi = parent.target;
-    if (ffi == null || !hckrMultiDisplay(ffi)) return false;
-    hckrSetLayout(ffi, isBack ? 'linje' : 'fokus');
-    return true;
-  }
-
   void onPointDownImage(PointerDownEvent e) {
     debugPrint("onPointDownImage ${e.kind}");
-    if (_hckrHandleDisplayButtons(e)) {
-      _hckrSwallowUp = true;
-      return;
-    }
     _stopFling = true;
     if (isDesktop) _queryOtherWindowCoords = true;
     _remoteWindowCoords = [];
@@ -1884,10 +1865,6 @@ class InputModel {
 
   void onPointUpImage(PointerUpEvent e) {
     if (isDesktop) _queryOtherWindowCoords = false;
-    if (_hckrSwallowUp) {
-      _hckrSwallowUp = false;
-      return;
-    }
     if (isViewOnly && !showMyCursor) return;
     if (isViewCamera) return;
 

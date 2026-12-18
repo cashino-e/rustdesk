@@ -762,7 +762,10 @@ class _RemotePageState extends State<RemotePage>
                   },
                   inputModel: _ffi.inputModel,
                   child: Column(children: [
-                    HckrScreenBar(id: widget.id, ffi: _ffi),
+                    HckrScreenBar(
+                        id: widget.id,
+                        ffi: _ffi,
+                        toolbarState: widget.toolbarState),
                     Expanded(
                         child: Stack(children: [
                       getBodyForDesktop(context),
