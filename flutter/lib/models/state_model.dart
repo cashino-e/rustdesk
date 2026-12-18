@@ -40,7 +40,11 @@ class StateGlobal {
   int get windowId => _windowId;
   RxBool get fullscreen => _fullscreen;
   bool get isMinimized => _isMinimized;
-  double get tabBarHeight => fullscreen.isTrue ? 0 : kDesktopRemoteTabBarHeight;
+  // HCKR: height of the fixed screen bar above the remote view (0 when absent).
+  double hckrScreenBarHeight = 0;
+  double get tabBarHeight => fullscreen.isTrue
+      ? 0
+      : kDesktopRemoteTabBarHeight + hckrScreenBarHeight;
   RxBool get showTabBar => _showTabBar;
   RxDouble get resizeEdgeSize => _resizeEdgeSize;
   RxDouble get windowBorderWidth => _windowBorderWidth;

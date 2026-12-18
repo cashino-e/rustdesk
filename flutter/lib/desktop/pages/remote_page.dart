@@ -21,6 +21,7 @@ import '../../models/shortcut_model.dart';
 import '../../common/shared_state.dart';
 import '../../utils/image.dart';
 import '../widgets/remote_toolbar.dart';
+import '../widgets/hckr_screen_bar.dart';
 import '../widgets/kb_layout_type_chooser.dart';
 import '../widgets/tabbar_widget.dart';
 import 'macos_full_screen_focus_recovery.dart';
@@ -150,6 +151,7 @@ class _RemotePageState extends State<RemotePage>
   @override
   void initState() {
     super.initState();
+    stateGlobal.hckrScreenBarHeight = kHckrScreenBarHeight;
     _ffi = FFI(widget.sessionId);
     if (isMacOS) {
       // SchedulerBinding.instance.lifecycleState is null in the first connection in a new window.
@@ -759,7 +761,10 @@ class _RemotePageState extends State<RemotePage>
                     }
                   },
                   inputModel: _ffi.inputModel,
-                  child: getBodyForDesktop(context))),
+                  child: Column(children: [
+                    HckrScreenBar(id: widget.id, ffi: _ffi),
+                    Expanded(child: getBodyForDesktop(context)),
+                  ]))),
           Stack(
             children: [
               _ffi.ffiModel.pi.isSet.isTrue &&

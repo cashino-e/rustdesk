@@ -1834,6 +1834,9 @@ class InputModel {
     if (!pi.isSupportMultiDisplay || pi.displays.length < 2) return false;
     final cur = pi.currentDisplay;
     if (isBack) {
+      if (stateGlobal.fullscreen.isTrue) {
+        stateGlobal.setFullscreen(false);
+      }
       if (cur != kAllDisplayValue) {
         _hckrLastSingleDisplay = cur;
         openMonitorInTheSameTab(kAllDisplayValue, ffi, pi,
