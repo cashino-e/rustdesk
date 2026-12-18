@@ -2344,7 +2344,8 @@ class InputModel {
 
     y -= CanvasModel.topToEdge;
     x -= CanvasModel.leftToEdge;
-    if (isMove) {
+    final hckrActive = parent.target!.canvasModel.hckrLayoutActive;
+    if (isMove && !hckrActive) {
       final canvasModel = parent.target!.canvasModel;
 
       if (edgeScroll) {
@@ -2354,6 +2355,14 @@ class InputModel {
       }
 
       canvasModel.updateLocalCursor(x, y);
+    }
+    if (hckrActive) {
+      if (isMove) parent.target!.canvasModel.updateLocalCursor(x, y);
+      final p = parent.target!.canvasModel.hckrLocalToRemote(x, y);
+      if (p == null || rect == null) return null;
+      return InputModel.getPointInRemoteRect(
+          true, peerPlatform, kind, evtType, p.dx, p.dy, rect,
+          buttons: buttons);
     }
 
     return _handlePointerDevicePos(
@@ -2416,8 +2425,7 @@ class InputModel {
     var nearBottom = (canvas.size.height - y) < nearThr;
     final imageWidth = rect.width * canvas.scale;
     final imageHeight = rect.height * canvas.scale;
-    if (canvas.scrollStyle != ScrollStyle.scrollauto &&
-        parent.target?.canvasModel.hckrFocusActive != true) {
+    if (canvas.scrollStyle != ScrollStyle.scrollauto) {
       x += imageWidth * canvas.scrollX;
       y += imageHeight * canvas.scrollY;
 

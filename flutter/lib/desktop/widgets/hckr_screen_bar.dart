@@ -1,8 +1,9 @@
 // HCKR Remote: fixed screen bar above the remote view, and the focus sidebar.
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
-import '../../common.dart';
 import '../../common/hckr_layout.dart';
 import '../../common/shared_state.dart';
 import '../../common/widgets/toolbar.dart';
@@ -53,34 +54,30 @@ class HckrScreenBar extends StatelessWidget {
         padding: EdgeInsets.only(right: 8),
         child: Text('Skærme', style: TextStyle(color: _muted, fontSize: 12)),
       ));
+      final virtualIdx = _virtualIndexMap(pi);
       for (var i = 0; i < pi.displays.length; i++) {
         final d = pi.displays[i];
         final active = inFocus ? focus == i : cur == i;
-        left.add(_chip(
+        final vIndex = virtualIdx[i];
+        left.add(_HckrDisplayChip(
           active: active,
-          tooltip: 'Skærm ${i + 1} · ${d.width}×${d.height}',
+          tooltip: 'Skærm ${i + 1} · ${d.width}×${d.height}'
+              '${vIndex != null ? ' · virtuel' : ''}',
+          shape: _monitorShape(d, active),
+          label: '${i + 1}',
           onTap: () => hckrSetLayout(
               ffi, layout == 'linje' || !multi ? 'fokus' : layout,
               display: i),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            _monitorShape(d, active),
-            const SizedBox(width: 8),
-            Text('${i + 1}',
-                style: TextStyle(
-                    color: active ? _onAccent : _text,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600)),
-          ]),
+          onClose: vIndex == null
+              ? null
+              : () => bind.sessionToggleVirtualDisplay(
+                  sessionId: ffi.sessionId, index: vIndex, on: false),
         ));
       }
       if (showVirtualDisplayMenu(ffi)) {
         left.add(const SizedBox(width: 4));
-        left.add(_iconChip(Icons.add, 'Tilføj virtuel skærm',
-            _canAddVirtual(pi) ? () => _toggleVirtual(pi, true) : null));
-        if (_hasVirtual(pi)) {
-          left.add(_iconChip(Icons.remove, 'Fjern virtuel skærm',
-              () => _toggleVirtual(pi, false)));
-        }
+        left.add(_iconChip(Icons.add, 'Ny virtuel skærm',
+            _canAddVirtual(pi) ? _addVirtual : null));
       }
       if (multi) {
         right.add(_layoutButton('linje', 'Linje', Icons.view_column_outlined,
@@ -105,35 +102,47 @@ class HckrScreenBar extends StatelessWidget {
     );
   }
 
-  bool _hasVirtual(PeerInfo pi) => pi.isRustDeskIdd
-      ? pi.RustDeskVirtualDisplays.isNotEmpty
-      : pi.amyuniVirtualDisplayCount > 0;
+  // Maps display index -> index for sessionToggleVirtualDisplay.
+  Map<int, int> _virtualIndexMap(PeerInfo pi) {
+    final res = <int, int>{};
+    if (!showVirtualDisplayMenu(ffi)) return res;
+    final virtualDisplays = <int>[];
+    for (var i = 0; i < pi.displays.length; i++) {
+      if (pi.displays[i].isVirtualDisplayResolution) virtualDisplays.add(i);
+    }
+    if (pi.isRustDeskIdd) {
+      final used = List<int>.from(pi.RustDeskVirtualDisplays)..sort();
+      for (var k = 0; k < virtualDisplays.length && k < used.length; k++) {
+        res[virtualDisplays[k]] = used[k];
+      }
+    } else if (pi.isAmyuniIdd) {
+      for (final i in virtualDisplays) {
+        res[i] = 0;
+      }
+    }
+    return res;
+  }
 
   bool _canAddVirtual(PeerInfo pi) => pi.isRustDeskIdd
       ? pi.RustDeskVirtualDisplays.length < kMaxVirtualDisplayCount
       : pi.amyuniVirtualDisplayCount < kMaxVirtualDisplayCount;
 
-  void _toggleVirtual(PeerInfo pi, bool on) {
+  void _addVirtual() {
+    final pi = ffi.ffiModel.pi;
+    var index = 0;
     if (pi.isRustDeskIdd) {
       final used = pi.RustDeskVirtualDisplays;
-      int index = -1;
-      if (on) {
-        for (var i = 1; i <= kMaxVirtualDisplayCount; i++) {
-          if (!used.contains(i)) {
-            index = i;
-            break;
-          }
+      index = -1;
+      for (var i = 1; i <= kMaxVirtualDisplayCount; i++) {
+        if (!used.contains(i)) {
+          index = i;
+          break;
         }
-      } else if (used.isNotEmpty) {
-        index = used.reduce((a, b) => a > b ? a : b);
       }
       if (index < 0) return;
-      bind.sessionToggleVirtualDisplay(
-          sessionId: ffi.sessionId, index: index, on: on);
-    } else {
-      bind.sessionToggleVirtualDisplay(
-          sessionId: ffi.sessionId, index: 0, on: on);
     }
+    bind.sessionToggleVirtualDisplay(
+        sessionId: ffi.sessionId, index: index, on: true);
   }
 
   Widget _layoutButton(String layout, String label, IconData icon, bool active) {
@@ -202,10 +211,84 @@ class HckrScreenBar extends StatelessWidget {
   }
 }
 
-class HckrFocusSidebar extends StatelessWidget {
+class _HckrDisplayChip extends StatefulWidget {
+  final bool active;
+  final String tooltip;
+  final Widget shape;
+  final String label;
+  final VoidCallback onTap;
+  final VoidCallback? onClose;
+
+  const _HckrDisplayChip({
+    required this.active,
+    required this.tooltip,
+    required this.shape,
+    required this.label,
+    required this.onTap,
+    this.onClose,
+  });
+
+  @override
+  State<_HckrDisplayChip> createState() => _HckrDisplayChipState();
+}
+
+class _HckrDisplayChipState extends State<_HckrDisplayChip> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = widget.active ? _onAccent : _text;
+    final showClose = _hover && widget.onClose != null;
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: Tooltip(
+        message: widget.tooltip,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 3),
+          child: Material(
+            color: widget.active ? _accent : _chipBg,
+            borderRadius: BorderRadius.circular(8),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(8),
+              canRequestFocus: false,
+              onTap: widget.onTap,
+              child: Container(
+                height: 32,
+                padding: const EdgeInsets.only(left: 10, right: 6),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  widget.shape,
+                  const SizedBox(width: 8),
+                  Text(widget.label,
+                      style: TextStyle(
+                          color: fg,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600)),
+                  SizedBox(
+                    width: 20,
+                    child: showClose
+                        ? InkWell(
+                            canRequestFocus: false,
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: widget.onClose,
+                            child: Icon(Icons.close, size: 14, color: fg),
+                          )
+                        : null,
+                  ),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class HckrLayoutOverlay extends StatelessWidget {
   final FFI ffi;
 
-  const HckrFocusSidebar({Key? key, required this.ffi}) : super(key: key);
+  const HckrLayoutOverlay({Key? key, required this.ffi}) : super(key: key);
 
   @override
   Widget build(BuildContext context) {
@@ -217,18 +300,77 @@ class HckrFocusSidebar extends StatelessWidget {
 
   Widget _build() {
     final c = ffi.canvasModel;
-    if (c.hckrLayout.value != 'fokus' || !c.hckrFocusActive) {
-      return const SizedBox.shrink();
+    final layout = c.hckrLayout.value;
+    final sideW = c.hckrSidebarW.value;
+    c.hckrWeights.length;
+    if (!c.hckrLayoutActive) return const SizedBox.shrink();
+    final children = <Widget>[];
+    if (layout == 'fokus') {
+      children.add(Positioned(
+          top: 0, bottom: 0, right: 0, width: sideW, child: _sidebar()));
+      children.add(Positioned(
+        top: 0,
+        bottom: 0,
+        right: sideW - 4,
+        width: 8,
+        child: _handle((dx) {
+          final maxW = c.size.width * 0.6;
+          c.hckrSidebarW.value = min(max(sideW - dx, 160.0), maxW);
+          c.hckrRefreshLayout();
+        }),
+      ));
+    } else if (layout == 'linje') {
+      final displays = ffi.ffiModel.pi.displays;
+      final dividers = c.hckrLineDividers();
+      for (var i = 0; i < dividers.length; i++) {
+        children.add(Positioned(
+          top: 0,
+          bottom: 0,
+          left: dividers[i] - 4,
+          width: 8,
+          child: _handle((dx) {
+            final weights = c.hckrLineWeights(displays);
+            final total = weights.fold<double>(0, (a, b) => a + b);
+            final avail = c.hckrLineAvail(displays.length);
+            if (avail <= 0) return;
+            final delta = dx * total / avail;
+            final minW = total * 0.1;
+            if (weights[i] + delta < minW || weights[i + 1] - delta < minW) {
+              return;
+            }
+            weights[i] += delta;
+            weights[i + 1] -= delta;
+            c.hckrWeights.assignAll(weights);
+            c.hckrRefreshLayout();
+          }),
+        ));
+      }
     }
+    return Stack(children: children);
+  }
+
+  Widget _handle(void Function(double dx) onDrag) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.resizeColumn,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onHorizontalDragUpdate: (d) => onDrag(d.delta.dx),
+        child: Center(
+          child: Container(width: 2, color: const Color(0x55D9C29A)),
+        ),
+      ),
+    );
+  }
+
+  Widget _sidebar() {
+    final c = ffi.canvasModel;
     final displays = ffi.ffiModel.pi.displays;
-    var focus = c.hckrFocusDisplay.value;
-    if (focus < 0 || focus >= displays.length) focus = 0;
+    final focus = c.hckrFocusIndex(displays.length);
     final items = <Widget>[
       const Padding(
         padding: EdgeInsets.fromLTRB(4, 4, 4, 12),
         child: Text('ANDRE SKÆRME',
-            style: TextStyle(
-                color: _muted, fontSize: 11, letterSpacing: 1.6)),
+            style: TextStyle(color: _muted, fontSize: 11, letterSpacing: 1.6)),
       ),
     ];
     for (var i = 0; i < displays.length; i++) {
@@ -284,7 +426,7 @@ class HckrFocusSidebar extends StatelessWidget {
         onTap: () {},
         child: Container(
           color: _bg,
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+          padding: const EdgeInsets.all(12),
           child: SingleChildScrollView(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,

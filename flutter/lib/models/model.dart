@@ -2446,7 +2446,7 @@ class CanvasModel with ChangeNotifier {
         _scale /= _devicePixelRatio;
       }
     }
-    if (hckrApplyFocusTransform()) {
+    if (_hckrApplyLayout()) {
       if (notify) notifyListeners();
       if (!isMobile && refreshMousePos) {
         parent.target?.inputModel.refreshMousePos();
@@ -2468,42 +2468,145 @@ class CanvasModel with ChangeNotifier {
     tryUpdateScrollStyle(Duration.zero, style);
   }
 
-  // HCKR focus layout: 'linje', 'fokus' or 'fuld'.
+  // HCKR layouts for multi-display sessions: 'linje', 'fokus' or 'fuld'.
   final RxString hckrLayout = 'linje'.obs;
   final RxInt hckrFocusDisplay = 0.obs;
-  static const double hckrSidebarWidth = 300;
+  final RxDouble hckrSidebarW = 300.0.obs;
+  final RxList<double> hckrWeights = <double>[].obs;
+  int _hckrLastIndex = 0;
+  static const double hckrPad = 12.0;
+  static const double hckrGap = 12.0;
 
-  bool get hckrFocusActive =>
-      hckrLayout.value != 'linje' &&
-      parent.target?.ffiModel.pi.currentDisplay == kAllDisplayValue;
+  bool get hckrLayoutActive {
+    final pi = parent.target?.ffiModel.pi;
+    return isDesktop &&
+        pi != null &&
+        pi.currentDisplay == kAllDisplayValue &&
+        pi.isSupportMultiDisplay &&
+        pi.displays.length > 1;
+  }
 
-  bool hckrApplyFocusTransform() {
-    if (!hckrFocusActive) return false;
-    final ffiModel = parent.target?.ffiModel;
-    final rect = ffiModel?.rect;
-    final displays = ffiModel?.pi.getCurDisplays() ?? <Display>[];
-    if (rect == null || displays.isEmpty) return false;
-    if (size.width <= 0 || size.height <= 0) return false;
-    var idx = hckrFocusDisplay.value;
-    if (idx < 0 || idx >= displays.length) idx = 0;
+  bool get hckrFocusActive => hckrLayoutActive && hckrLayout.value != 'linje';
+
+  int hckrFocusIndex(int n) {
+    final i = hckrFocusDisplay.value;
+    return (i < 0 || i >= n) ? 0 : i;
+  }
+
+  static Rect _hckrFit(Rect box, double w, double h) {
+    if (w <= 0 || h <= 0 || box.width <= 0 || box.height <= 0) {
+      return Rect.zero;
+    }
+    final s = min(box.width / w, box.height / h);
+    final rw = w * s;
+    final rh = h * s;
+    return Rect.fromLTWH(box.left + (box.width - rw) / 2,
+        box.top + (box.height - rh) / 2, rw, rh);
+  }
+
+  List<double> hckrLineWeights(List<Display> displays) {
+    if (hckrWeights.length == displays.length) return hckrWeights.toList();
+    return displays
+        .map((d) => d.height > 0 ? d.width / d.height : 16 / 9)
+        .toList();
+  }
+
+  double hckrLineAvail(int n) =>
+      size.width - hckrPad * 2 - hckrGap * (n - 1);
+
+  List<Rect> hckrDisplayRects() {
+    final displays = parent.target?.ffiModel.pi.displays ?? <Display>[];
+    final n = displays.length;
+    final rects = List<Rect>.filled(n, Rect.zero);
+    if (n == 0 || size.width <= 0 || size.height <= 0) return rects;
+    if (hckrLayout.value == 'linje') {
+      final weights = hckrLineWeights(displays);
+      final total = weights.fold<double>(0, (a, b) => a + b);
+      final avail = hckrLineAvail(n);
+      if (total <= 0 || avail <= 0) return rects;
+      var left = hckrPad;
+      for (var i = 0; i < n; i++) {
+        final w = avail * weights[i] / total;
+        rects[i] = _hckrFit(
+            Rect.fromLTWH(left, hckrPad, w, size.height - hckrPad * 2),
+            displays[i].width.toDouble(),
+            displays[i].height.toDouble());
+        left += w + hckrGap;
+      }
+    } else {
+      final f = hckrFocusIndex(n);
+      final isFokus = hckrLayout.value == 'fokus';
+      final pad = isFokus ? hckrPad : 0.0;
+      final side = isFokus ? hckrSidebarW.value : 0.0;
+      rects[f] = _hckrFit(
+          Rect.fromLTWH(
+              pad, pad, size.width - side - pad * 2, size.height - pad * 2),
+          displays[f].width.toDouble(),
+          displays[f].height.toDouble());
+    }
+    return rects;
+  }
+
+  List<double> hckrLineDividers() {
+    final displays = parent.target?.ffiModel.pi.displays ?? <Display>[];
+    final n = displays.length;
+    final weights = hckrLineWeights(displays);
+    final total = weights.fold<double>(0, (a, b) => a + b);
+    final avail = hckrLineAvail(n);
+    final res = <double>[];
+    if (total <= 0 || avail <= 0) return res;
+    var left = hckrPad;
+    for (var i = 0; i < n - 1; i++) {
+      left += avail * weights[i] / total;
+      res.add(left + hckrGap / 2);
+      left += hckrGap;
+    }
+    return res;
+  }
+
+  Offset? hckrLocalToRemote(double x, double y) {
+    final displays = parent.target?.ffiModel.pi.displays ?? <Display>[];
+    final rects = hckrDisplayRects();
+    var idx = -1;
+    for (var i = 0; i < rects.length; i++) {
+      if (rects[i].width > 0 && rects[i].contains(Offset(x, y))) {
+        idx = i;
+        break;
+      }
+    }
+    if (idx < 0) {
+      if (_hckrLastIndex < rects.length && rects[_hckrLastIndex].width > 0) {
+        idx = _hckrLastIndex;
+      } else {
+        idx = rects.indexWhere((r) => r.width > 0);
+      }
+      if (idx < 0) return null;
+    }
+    _hckrLastIndex = idx;
+    final r = rects[idx];
     final d = displays[idx];
-    if (d.width <= 0 || d.height <= 0) return false;
-    final isFokus = hckrLayout.value == 'fokus';
-    final pad = isFokus ? 12.0 : 0.0;
-    final mainW = size.width - (isFokus ? hckrSidebarWidth : 0.0) - pad * 2;
-    final mainH = size.height - pad * 2;
-    if (mainW <= 0 || mainH <= 0) return false;
-    _scale = min(mainW / d.width, mainH / d.height);
-    _x = pad + (mainW - d.width * _scale) / 2 - (d.x - rect.left) * _scale;
-    _y = pad + (mainH - d.height * _scale) / 2 - (d.y - rect.top) * _scale;
+    final cx = min(max(x - r.left, 0.0), r.width);
+    final cy = min(max(y - r.top, 0.0), r.height);
+    return Offset(d.x + cx * d.width / r.width, d.y + cy * d.height / r.height);
+  }
+
+  bool _hckrApplyLayout() {
+    if (!hckrLayoutActive) return false;
+    final displays = parent.target?.ffiModel.pi.displays ?? <Display>[];
+    final rects = hckrDisplayRects();
+    final i = rects.indexWhere((r) => r.width > 0);
+    if (i >= 0 && displays[i].width > 0) {
+      _scale = rects[i].width / displays[i].width;
+    }
+    _x = 0;
+    _y = 0;
     if (_imageOverflow.value) _imageOverflow.value = false;
     return true;
   }
 
   void hckrRefreshLayout() {
-    if (hckrApplyFocusTransform()) {
+    if (_hckrApplyLayout()) {
       notifyListeners();
-      if (!isMobile) parent.target?.inputModel.refreshMousePos();
       return;
     }
     _lastViewStyle = ViewStyle(
@@ -2780,7 +2883,7 @@ class CanvasModel with ChangeNotifier {
   }
 
   resetOffset() {
-    if (hckrApplyFocusTransform()) {
+    if (_hckrApplyLayout()) {
       notifyListeners();
       return;
     }

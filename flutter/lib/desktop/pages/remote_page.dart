@@ -766,12 +766,7 @@ class _RemotePageState extends State<RemotePage>
                     Expanded(
                         child: Stack(children: [
                       getBodyForDesktop(context),
-                      Positioned(
-                          top: 0,
-                          bottom: 0,
-                          right: 0,
-                          width: CanvasModel.hckrSidebarWidth,
-                          child: HckrFocusSidebar(ffi: _ffi)),
+                      Positioned.fill(child: HckrLayoutOverlay(ffi: _ffi)),
                     ])),
                   ]))),
           Stack(
@@ -1318,13 +1313,25 @@ class _ImagePaintState extends State<ImagePaint> {
     }
     final isPeerLinux = ffiModel.isPeerLinux;
     final curDisplay = ffiModel.pi.currentDisplay;
-    int hckrFocus = -1;
-    if (c.hckrFocusActive && displays.isNotEmpty) {
-      hckrFocus = c.hckrFocusDisplay.value;
-      if (hckrFocus < 0 || hckrFocus >= displays.length) hckrFocus = 0;
+    if (c.hckrLayoutActive) {
+      final rects = c.hckrDisplayRects();
+      for (var i = 0; i < rects.length; i++) {
+        if (rects[i].width <= 0) continue;
+        final textureId = widget.ffi.textureModel.getTextureId(i);
+        children.add(Positioned.fromRect(
+          rect: rects[i],
+          child: Obx(() => Texture(
+                textureId: textureId.value,
+                filterQuality: FilterQuality.low,
+              )),
+        ));
+      }
+      return SizedBox(
+          width: c.size.width,
+          height: c.size.height,
+          child: Stack(children: children));
     }
     for (var i = 0; i < displays.length; i++) {
-      if (hckrFocus >= 0 && i != hckrFocus) continue;
       final textureId = widget.ffi.textureModel
           .getTextureId(curDisplay == kAllDisplayValue ? i : curDisplay);
       if (true) {
