@@ -1818,8 +1818,43 @@ class InputModel {
     return dt >= 0 && dt < kTouchAfterMouseWindowMs;
   }
 
+  // HCKR: back mouse button = all displays (line view),
+  // forward mouse button = last focused single display.
+  bool _hckrSwallowUp = false;
+  int _hckrLastSingleDisplay = 0;
+
+  bool _hckrHandleDisplayButtons(PointerDownEvent e) {
+    if (!isDesktop || e.kind != ui.PointerDeviceKind.mouse) return false;
+    final isBack = e.buttons == kBackMouseButton;
+    final isForward = e.buttons == kForwardMouseButton;
+    if (!isBack && !isForward) return false;
+    final ffi = parent.target;
+    if (ffi == null) return false;
+    final pi = ffi.ffiModel.pi;
+    if (!pi.isSupportMultiDisplay || pi.displays.length < 2) return false;
+    final cur = pi.currentDisplay;
+    if (isBack) {
+      if (cur != kAllDisplayValue) {
+        _hckrLastSingleDisplay = cur;
+        openMonitorInTheSameTab(kAllDisplayValue, ffi, pi,
+            updateCursorPos: false);
+      }
+    } else {
+      if (cur == kAllDisplayValue) {
+        var target = _hckrLastSingleDisplay;
+        if (target < 0 || target >= pi.displays.length) target = 0;
+        openMonitorInTheSameTab(target, ffi, pi, updateCursorPos: false);
+      }
+    }
+    return true;
+  }
+
   void onPointDownImage(PointerDownEvent e) {
     debugPrint("onPointDownImage ${e.kind}");
+    if (_hckrHandleDisplayButtons(e)) {
+      _hckrSwallowUp = true;
+      return;
+    }
     _stopFling = true;
     if (isDesktop) _queryOtherWindowCoords = true;
     _remoteWindowCoords = [];
@@ -1865,6 +1900,10 @@ class InputModel {
 
   void onPointUpImage(PointerUpEvent e) {
     if (isDesktop) _queryOtherWindowCoords = false;
+    if (_hckrSwallowUp) {
+      _hckrSwallowUp = false;
+      return;
+    }
     if (isViewOnly && !showMyCursor) return;
     if (isViewCamera) return;
 
