@@ -24,6 +24,7 @@ import 'wheel_page_scroll.dart';
 import 'relative_mouse_model.dart';
 import 'wheel_notch_accumulator.dart';
 import '../common.dart';
+import '../common/hckr_layout.dart';
 import '../consts.dart';
 
 /// Mouse button enum.
@@ -1818,10 +1819,8 @@ class InputModel {
     return dt >= 0 && dt < kTouchAfterMouseWindowMs;
   }
 
-  // HCKR: back mouse button = all displays (line view),
-  // forward mouse button = last focused single display.
+  // HCKR: back mouse button = line view, forward = focus view.
   bool _hckrSwallowUp = false;
-  int _hckrLastSingleDisplay = 0;
 
   bool _hckrHandleDisplayButtons(PointerDownEvent e) {
     if (!isDesktop || e.kind != ui.PointerDeviceKind.mouse) return false;
@@ -1829,26 +1828,8 @@ class InputModel {
     final isForward = e.buttons == kForwardMouseButton;
     if (!isBack && !isForward) return false;
     final ffi = parent.target;
-    if (ffi == null) return false;
-    final pi = ffi.ffiModel.pi;
-    if (!pi.isSupportMultiDisplay || pi.displays.length < 2) return false;
-    final cur = pi.currentDisplay;
-    if (isBack) {
-      if (stateGlobal.fullscreen.isTrue) {
-        stateGlobal.setFullscreen(false);
-      }
-      if (cur != kAllDisplayValue) {
-        _hckrLastSingleDisplay = cur;
-        openMonitorInTheSameTab(kAllDisplayValue, ffi, pi,
-            updateCursorPos: false);
-      }
-    } else {
-      if (cur == kAllDisplayValue) {
-        var target = _hckrLastSingleDisplay;
-        if (target < 0 || target >= pi.displays.length) target = 0;
-        openMonitorInTheSameTab(target, ffi, pi, updateCursorPos: false);
-      }
-    }
+    if (ffi == null || !hckrMultiDisplay(ffi)) return false;
+    hckrSetLayout(ffi, isBack ? 'linje' : 'fokus');
     return true;
   }
 
@@ -2435,7 +2416,8 @@ class InputModel {
     var nearBottom = (canvas.size.height - y) < nearThr;
     final imageWidth = rect.width * canvas.scale;
     final imageHeight = rect.height * canvas.scale;
-    if (canvas.scrollStyle != ScrollStyle.scrollauto) {
+    if (canvas.scrollStyle != ScrollStyle.scrollauto &&
+        parent.target?.canvasModel.hckrFocusActive != true) {
       x += imageWidth * canvas.scrollX;
       y += imageHeight * canvas.scrollY;
 

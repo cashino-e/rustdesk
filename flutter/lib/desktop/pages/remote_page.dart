@@ -763,7 +763,16 @@ class _RemotePageState extends State<RemotePage>
                   inputModel: _ffi.inputModel,
                   child: Column(children: [
                     HckrScreenBar(id: widget.id, ffi: _ffi),
-                    Expanded(child: getBodyForDesktop(context)),
+                    Expanded(
+                        child: Stack(children: [
+                      getBodyForDesktop(context),
+                      Positioned(
+                          top: 0,
+                          bottom: 0,
+                          right: 0,
+                          width: CanvasModel.hckrSidebarWidth,
+                          child: HckrFocusSidebar(ffi: _ffi)),
+                    ])),
                   ]))),
           Stack(
             children: [
@@ -1309,7 +1318,13 @@ class _ImagePaintState extends State<ImagePaint> {
     }
     final isPeerLinux = ffiModel.isPeerLinux;
     final curDisplay = ffiModel.pi.currentDisplay;
+    int hckrFocus = -1;
+    if (c.hckrFocusActive && displays.isNotEmpty) {
+      hckrFocus = c.hckrFocusDisplay.value;
+      if (hckrFocus < 0 || hckrFocus >= displays.length) hckrFocus = 0;
+    }
     for (var i = 0; i < displays.length; i++) {
+      if (hckrFocus >= 0 && i != hckrFocus) continue;
       final textureId = widget.ffi.textureModel
           .getTextureId(curDisplay == kAllDisplayValue ? i : curDisplay);
       if (true) {

@@ -124,6 +124,10 @@ jobs:
         working-directory: flutter
         run: flutter pub get --enforce-lockfile
 
+      - name: Quick Dart check of HCKR-changed files
+        working-directory: flutter
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings lib/common.dart lib/common/hckr_layout.dart lib/models/model.dart lib/models/input_model.dart lib/models/state_model.dart lib/desktop/pages/remote_page.dart lib/desktop/widgets/hckr_screen_bar.dart
+
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9 # v1
         with:

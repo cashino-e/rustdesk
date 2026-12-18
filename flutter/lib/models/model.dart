@@ -2446,6 +2446,14 @@ class CanvasModel with ChangeNotifier {
         _scale /= _devicePixelRatio;
       }
     }
+    if (hckrApplyFocusTransform()) {
+      if (notify) notifyListeners();
+      if (!isMobile && refreshMousePos) {
+        parent.target?.inputModel.refreshMousePos();
+      }
+      tryUpdateScrollStyle(Duration.zero, style);
+      return;
+    }
     _resetCanvasOffset(displayWidth, displayHeight);
     final overflow = _x < 0 || y < 0;
     if (_imageOverflow.value != overflow) {
@@ -2458,6 +2466,49 @@ class CanvasModel with ChangeNotifier {
       parent.target?.inputModel.refreshMousePos();
     }
     tryUpdateScrollStyle(Duration.zero, style);
+  }
+
+  // HCKR focus layout: 'linje', 'fokus' or 'fuld'.
+  final RxString hckrLayout = 'linje'.obs;
+  final RxInt hckrFocusDisplay = 0.obs;
+  static const double hckrSidebarWidth = 300;
+
+  bool get hckrFocusActive =>
+      hckrLayout.value != 'linje' &&
+      parent.target?.ffiModel.pi.currentDisplay == kAllDisplayValue;
+
+  bool hckrApplyFocusTransform() {
+    if (!hckrFocusActive) return false;
+    final ffiModel = parent.target?.ffiModel;
+    final rect = ffiModel?.rect;
+    final displays = ffiModel?.pi.getCurDisplays() ?? <Display>[];
+    if (rect == null || displays.isEmpty) return false;
+    if (size.width <= 0 || size.height <= 0) return false;
+    var idx = hckrFocusDisplay.value;
+    if (idx < 0 || idx >= displays.length) idx = 0;
+    final d = displays[idx];
+    if (d.width <= 0 || d.height <= 0) return false;
+    final isFokus = hckrLayout.value == 'fokus';
+    final pad = isFokus ? 12.0 : 0.0;
+    final mainW = size.width - (isFokus ? hckrSidebarWidth : 0.0) - pad * 2;
+    final mainH = size.height - pad * 2;
+    if (mainW <= 0 || mainH <= 0) return false;
+    _scale = min(mainW / d.width, mainH / d.height);
+    _x = pad + (mainW - d.width * _scale) / 2 - (d.x - rect.left) * _scale;
+    _y = pad + (mainH - d.height * _scale) / 2 - (d.y - rect.top) * _scale;
+    if (_imageOverflow.value) _imageOverflow.value = false;
+    return true;
+  }
+
+  void hckrRefreshLayout() {
+    if (hckrApplyFocusTransform()) {
+      notifyListeners();
+      if (!isMobile) parent.target?.inputModel.refreshMousePos();
+      return;
+    }
+    _lastViewStyle = ViewStyle(
+        style: '', width: 0, height: 0, displayWidth: 0, displayHeight: 0);
+    updateViewStyle();
   }
 
   _resetCanvasOffset(int displayWidth, int displayHeight) {
@@ -2729,6 +2780,10 @@ class CanvasModel with ChangeNotifier {
   }
 
   resetOffset() {
+    if (hckrApplyFocusTransform()) {
+      notifyListeners();
+      return;
+    }
     if (isWebDesktop) {
       updateViewStyle();
     } else {
