@@ -12,6 +12,7 @@ import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/pages/connection_page.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_setting_page.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_tab_page.dart';
+import 'package:flutter_hbb/desktop/pages/hckr_home.dart';
 import 'package:flutter_hbb/desktop/widgets/update_progress.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/server_model.dart';
@@ -179,9 +180,31 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   }
 
   buildRightPane(BuildContext context) {
+    final classic = bind.mainGetLocalOption(key: 'hckr-classic-home') == 'Y';
+    if (!classic) {
+      return HckrHome(onClassic: () async {
+        await bind.mainSetLocalOption(key: 'hckr-classic-home', value: 'Y');
+        if (mounted) setState(() {});
+      });
+    }
     return Container(
       color: Theme.of(context).scaffoldBackgroundColor,
-      child: ConnectionPage(),
+      child: Stack(children: [
+        ConnectionPage(),
+        Positioned(
+          top: 8,
+          right: 8,
+          child: IconButton(
+            tooltip: 'HCKR-forside',
+            icon: const Icon(Icons.swap_horiz),
+            onPressed: () async {
+              await bind.mainSetLocalOption(
+                  key: 'hckr-classic-home', value: 'N');
+              if (mounted) setState(() {});
+            },
+          ),
+        ),
+      ]),
     );
   }
 
