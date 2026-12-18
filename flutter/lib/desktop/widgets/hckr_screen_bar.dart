@@ -18,7 +18,7 @@ class HckrScreenBar extends StatelessWidget {
       : super(key: key);
 
   static const Color _bg = Color(0xFF1C1410);
-  static const Color _chip = Color(0xFF2A1D15);
+  static const Color _chipBg = Color(0xFF2A1D15);
   static const Color _accent = Color(0xFFD9C29A);
   static const Color _onAccent = Color(0xFF1C1410);
   static const Color _text = Color(0xFFEDE6DA);
@@ -136,7 +136,7 @@ class HckrScreenBar extends StatelessWidget {
     final chip = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 3),
       child: Material(
-        color: active ? _accent : _chip,
+        color: active ? _accent : _chipBg,
         borderRadius: BorderRadius.circular(8),
         child: InkWell(
           borderRadius: BorderRadius.circular(8),
